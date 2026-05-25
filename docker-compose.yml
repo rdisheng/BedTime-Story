@@ -2,7 +2,7 @@ version: '3.8'
 
 services:
   db:
-    image: registry.cn-hangzhou.aliyuncs.com/library/mysql:8.0
+    image: docker.m.daocloud.io/library/mysql:8.0
     restart: always
     environment:
       MYSQL_ROOT_PASSWORD: ${DB_PASSWORD}
