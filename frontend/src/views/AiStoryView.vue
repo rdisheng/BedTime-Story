@@ -2,7 +2,10 @@
   <div>
     <TopBar title="✨ AI 故事创作助手" :show-back="true">
       <template #right>
-        <button class="drafts-btn" @click="openDrafts">草稿列表</button>
+        <button class="drafts-btn" @click="openDrafts">
+          草稿列表
+          <span v-if="aiStore.drafts.length > 0" class="draft-count">{{ aiStore.drafts.length }}</span>
+        </button>
       </template>
     </TopBar>
 
@@ -16,10 +19,28 @@
       </div>
 
       <div v-else class="inner">
+
+        <!-- 保存提示 toast -->
+        <Transition name="fade">
+          <div v-if="savedToast" class="saved-toast">
+            💾 《{{ savedToast }}》已保存到草稿
+          </div>
+        </Transition>
+
+        <!-- 当前有草稿时显示「生成新故事」入口 -->
+        <div v-if="aiStore.currentDraft && !aiStore.isGenerating" class="new-story-bar">
+          <span class="new-story-tip">当前故事已在草稿列表中</span>
+          <button class="btn btn-ai" style="padding:8px 16px;font-size:13px" @click="startNew">
+            📝 生成新故事
+          </button>
+        </div>
+
         <!-- Generate form (collapsible) -->
-        <details class="section" :open="!aiStore.currentDraft">
-          <summary class="section-summary">🎭 故事生成参数</summary>
-          <div style="margin-top:12px">
+        <details class="section" :open="showForm">
+          <summary class="section-summary" @click.prevent="showForm = !showForm">
+            🎭 故事生成参数 {{ showForm ? '▲' : '▼' }}
+          </summary>
+          <div v-show="showForm" style="margin-top:12px">
             <GenerateForm :generating="aiStore.isGenerating" @generate="onGenerate" />
           </div>
         </details>
@@ -51,12 +72,13 @@
         </div>
 
         <!-- Story result -->
-        <div class="section" v-if="aiStore.currentDraft || aiStore.streamingContent">
+        <div class="section" v-if="aiStore.currentDraft || (aiStore.isGenerating && aiStore.streamingContent)">
           <StoryResult
             :draft="aiStore.currentDraft"
             :streaming-content="aiStore.isGenerating ? aiStore.streamingContent : ''"
             @regenerate="regenerate"
             @mark-recorded="showMarkRecorded = true"
+            @new-story="startNew"
             @saved="onSaved"
           />
         </div>
@@ -110,6 +132,7 @@ const router = useRouter()
 
 const showPin = ref(!authStore.isAuthenticated)
 const showDrawer = ref(false)
+const showForm = ref(true)
 const messages = ref([])
 const chatInput = ref('')
 const chatArea = ref(null)
@@ -117,6 +140,7 @@ const showMarkRecorded = ref(false)
 const linkStoryId = ref(null)
 const uploadedStories = ref([])
 const currentAiStoryId = ref(null)
+const savedToast = ref('')
 
 function handlePinClose() {
   showPin.value = false
@@ -134,19 +158,42 @@ async function loadData() {
   uploadedStories.value = data.data
 }
 
-async function onGenerate(params) {
+// 开始生成新故事——当前草稿已在 DB，直接重置视图
+function startNew() {
+  if (aiStore.currentDraft) {
+    showSavedToast(aiStore.currentDraft.title)
+  }
   aiStore.reset()
   messages.value = []
+  currentAiStoryId.value = null
+  showForm.value = true
+  aiStore.fetchDrafts()
+}
+
+function showSavedToast(title) {
+  savedToast.value = title
+  setTimeout(() => { savedToast.value = '' }, 3000)
+}
+
+async function onGenerate(params) {
+  // 不再 reset：把当前草稿保留在 DB，直接切换视图
+  aiStore.currentDraft = null
+  aiStore.streamingContent = ''
+  aiStore.isGenerating = false
+  messages.value = []
+  showForm.value = false
   messages.value.push({ role: 'user', content: buildUserMessage(params) })
   try {
     await aiStore.streamGenerate('chat/story', params)
     if (aiStore.currentDraft) {
       currentAiStoryId.value = aiStore.currentDraft.id
       const fullDraft = await getAiDraft(aiStore.currentDraft.id)
+      aiStore.currentDraft = fullDraft
       messages.value.push({ role: 'assistant', content: fullDraft.content })
     }
   } catch (e) {
     messages.value.push({ role: 'assistant', content: `生成失败：${e.message}` })
+    showForm.value = true
   }
   await scrollToBottom()
 }
@@ -171,10 +218,14 @@ async function sendChat() {
       style: '浪漫',
       length_type: '中篇',
     })
-    if (aiStore.streamingContent) {
+    if (aiStore.currentDraft?.id) {
+      const fullDraft = await getAiDraft(aiStore.currentDraft.id)
+      aiStore.currentDraft = fullDraft
+      messages.value.push({ role: 'assistant', content: fullDraft.content })
+    } else if (aiStore.streamingContent) {
       messages.value.push({ role: 'assistant', content: aiStore.streamingContent })
-      aiStore.streamingContent = ''
     }
+    aiStore.streamingContent = ''
   } catch (e) {
     messages.value.push({ role: 'assistant', content: `出错了：${e.message}` })
   }
@@ -186,6 +237,10 @@ async function regenerate() {
   messages.value = []
   try {
     await aiStore.streamGenerate(`stories/${aiStore.currentDraft.id}/regenerate`, {})
+    if (aiStore.currentDraft?.id) {
+      const fullDraft = await getAiDraft(aiStore.currentDraft.id)
+      aiStore.currentDraft = fullDraft
+    }
   } catch {}
 }
 
@@ -204,6 +259,7 @@ async function onSelectDraft(draft) {
   const fullDraft = await getAiDraft(draft.id)
   aiStore.currentDraft = fullDraft
   currentAiStoryId.value = draft.id
+  showForm.value = false
   messages.value = [{ role: 'assistant', content: fullDraft.content }]
 }
 
@@ -213,6 +269,7 @@ async function onDeleteDraft(id) {
     currentAiStoryId.value = null
     aiStore.currentDraft = null
     messages.value = []
+    showForm.value = true
   }
 }
 
@@ -239,8 +296,39 @@ details.section { }
 .section-summary {
   font-size: 15px; font-weight: 600; color: var(--text-secondary);
   cursor: pointer; list-style: none; padding: 4px 0;
+  user-select: none;
 }
 .section-summary::-webkit-details-marker { display: none; }
+
+/* 草稿按钮 + 数量角标 */
+.drafts-btn {
+  background: none; color: var(--accent-ai); font-size: 13px;
+  display: flex; align-items: center; gap: 4px;
+}
+.draft-count {
+  background: var(--accent-ai); color: #fff;
+  font-size: 10px; font-weight: 700;
+  min-width: 16px; height: 16px; border-radius: 8px;
+  display: flex; align-items: center; justify-content: center; padding: 0 4px;
+}
+
+/* 保存提示 */
+.saved-toast {
+  position: fixed; top: 68px; left: 50%; transform: translateX(-50%);
+  background: var(--bg-card); border: 1px solid var(--success);
+  color: var(--success); font-size: 13px;
+  padding: 8px 18px; border-radius: 20px;
+  z-index: 150; white-space: nowrap;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.3);
+}
+
+/* 当前草稿提示栏 */
+.new-story-bar {
+  display: flex; align-items: center; justify-content: space-between;
+  background: var(--bg-card); border: 1px solid var(--border-color);
+  border-radius: 12px; padding: 10px 14px; gap: 12px;
+}
+.new-story-tip { font-size: 13px; color: var(--text-muted); }
 
 .chat-area {
   max-height: 400px; overflow-y: auto;
@@ -267,8 +355,6 @@ details.section { }
   0%, 80%, 100% { transform: scale(0); }
   40% { transform: scale(1); }
 }
-
-.drafts-btn { background: none; color: var(--accent-ai); font-size: 13px; }
 
 .overlay {
   position: fixed; inset: 0; background: rgba(0,0,0,0.7);

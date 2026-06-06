@@ -1,7 +1,10 @@
 <template>
   <div v-if="draft" class="story-result card">
     <div class="result-header">
-      <h3>📖 {{ draft.title }}</h3>
+      <div class="title-row">
+        <h3>📖 {{ draft.title }}</h3>
+        <span class="saved-badge">✅ 已保存</span>
+      </div>
       <p class="meta">字数：{{ draft.word_count }} | 预计朗读：{{ readTime }}</p>
     </div>
 
@@ -14,15 +17,17 @@
 
     <div class="actions">
       <button class="btn btn-ghost" @click="copyContent">📋 复制</button>
-      <button class="btn btn-ghost" @click="toggleEdit">{{ editing ? '✅ 完成' : '✏️ 编辑' }}</button>
+      <button class="btn btn-ghost" @click="toggleEdit">{{ editing ? '✅ 完成编辑' : '✏️ 编辑内容' }}</button>
       <button class="btn btn-ghost" @click="$emit('regenerate')">🔄 重新生成</button>
     </div>
     <div class="actions">
-      <button class="btn btn-secondary" @click="saveDraft">💾 保存草稿</button>
-      <button class="btn btn-primary" @click="$emit('mark-recorded')">✅ 标记已录制</button>
+      <button v-if="editing" class="btn btn-secondary" @click="updateContent">💾 更新内容</button>
+      <button class="btn btn-secondary" @click="$emit('new-story')">📝 生成新故事</button>
+      <button class="btn btn-primary" @click="$emit('mark-recorded')">🎙️ 标记已录制</button>
     </div>
 
-    <p v-if="copied" class="copied-msg">已复制到剪贴板 ✓</p>
+    <p v-if="copied" class="tip-msg">已复制到剪贴板 ✓</p>
+    <p v-if="updateOk" class="tip-msg">内容已更新 ✓</p>
   </div>
 </template>
 
@@ -36,11 +41,12 @@ const props = defineProps({
   streamingContent: { type: String, default: '' },
 })
 
-const emit = defineEmits(['regenerate', 'mark-recorded', 'saved'])
+const emit = defineEmits(['regenerate', 'mark-recorded', 'new-story', 'saved'])
 
 const editing = ref(false)
 const editContent = ref('')
 const copied = ref(false)
+const updateOk = ref(false)
 
 const displayContent = computed(() =>
   props.streamingContent || props.draft?.content || ''
@@ -56,15 +62,16 @@ function toggleEdit() {
     editing.value = true
   } else {
     editing.value = false
-    // Save locally
   }
 }
 
-async function saveDraft() {
+async function updateContent() {
   if (!props.draft) return
-  const content = editing.value ? editContent.value : displayContent.value
   try {
-    await updateAiDraft(props.draft.id, { content })
+    await updateAiDraft(props.draft.id, { content: editContent.value })
+    editing.value = false
+    updateOk.value = true
+    setTimeout(() => { updateOk.value = false }, 2000)
     emit('saved')
   } catch {}
 }
@@ -79,7 +86,15 @@ async function copyContent() {
 <style scoped>
 .story-result { display: flex; flex-direction: column; gap: 16px; }
 
+.title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .result-header h3 { font-size: 18px; font-weight: 700; color: var(--accent-moon); }
+.saved-badge {
+  font-size: 11px; color: var(--success);
+  background: rgba(129, 199, 132, 0.1);
+  border: 1px solid rgba(129, 199, 132, 0.3);
+  border-radius: 10px; padding: 2px 8px;
+  white-space: nowrap;
+}
 .meta { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
 
 .story-content {
@@ -99,5 +114,5 @@ async function copyContent() {
 
 .actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
-.copied-msg { font-size: 12px; color: var(--success); text-align: center; }
+.tip-msg { font-size: 12px; color: var(--success); text-align: center; }
 </style>
