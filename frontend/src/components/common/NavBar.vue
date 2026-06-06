@@ -10,7 +10,7 @@
     </RouterLink>
     <RouterLink to="/board" class="nav-item" :class="{ active: route.path === '/board' }">
       <span class="nav-icon">💬</span>
-      <span class="nav-label">留言</span>
+      <span class="nav-label">记录</span>
       <span v-if="unreadCount > 0" class="badge">{{ unreadCount > 99 ? '99+' : unreadCount }}</span>
     </RouterLink>
     <RouterLink to="/ai-story" class="nav-item" :class="{ active: route.path === '/ai-story' }">

@@ -43,13 +43,13 @@
 
         <!-- Comments -->
         <div class="section">
-          <h2 class="section-title">留言</h2>
+          <h2 class="section-title">记录</h2>
           <div class="comment-input-wrap">
             <input v-model="commentText" class="comment-input" placeholder="说点什么..." maxlength="500" @keydown.enter="submitComment" />
             <button class="send-btn btn btn-primary" @click="submitComment">发送</button>
           </div>
           <div v-if="comments.length === 0" class="empty-state" style="padding:20px">
-            <span>还没有留言，来留下第一条~</span>
+            <span>还没有记录，来留下第一条~</span>
           </div>
           <div v-for="c in comments" :key="c.id" class="comment-item">
             <div class="comment-header">

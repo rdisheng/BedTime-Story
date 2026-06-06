@@ -1,6 +1,6 @@
 <template>
   <div>
-    <TopBar title="💬 留言板">
+    <TopBar title="💬 记录板">
       <template #right>
         <button v-if="unreadCount > 0" class="mark-all-btn" @click="markAllRead">全部已读</button>
       </template>
@@ -18,7 +18,7 @@
 
         <div v-if="loading" class="empty-state"><div class="spinner" /></div>
         <div v-else-if="comments.length === 0" class="empty-state">
-          <span class="icon">💬</span><span>暂无留言</span>
+          <span class="icon">💬</span><span>暂无记录</span>
         </div>
 
         <div v-for="c in comments" :key="c.id" class="comment-item" :class="{ unread: !c.is_read }">
