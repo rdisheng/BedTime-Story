@@ -8,6 +8,8 @@ services:
       MYSQL_ROOT_PASSWORD: ${DB_PASSWORD}
       MYSQL_DATABASE: ${DB_NAME}
       MYSQL_ROOT_HOST: '%'
+    ports:
+      - "127.0.0.1:3307:3306"
     volumes:
       - mysql_data:/var/lib/mysql
     command: >
@@ -43,7 +45,7 @@ services:
       dockerfile: docker/frontend.Dockerfile
     restart: always
     ports:
-      - "80:80"
+      - "127.0.0.1:8001:80"
     depends_on:
       - backend
 
